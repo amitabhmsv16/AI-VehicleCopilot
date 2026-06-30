@@ -1,0 +1,1851 @@
+APP.py
+import streamlit as st
+import sys
+import os
+import cv2
+import time
+
+# =========================
+# PATH SETUP
+# =========================
+
+ROOT_DIR = os.path.abspath(
+    os.path.join(
+        os.path.dirname(__file__),
+        ".."
+    )
+)
+
+if ROOT_DIR not in sys.path:
+    sys.path.append(ROOT_DIR)
+
+# =========================
+# IMPORT MODULES
+# =========================
+
+from driver_monitoring.drowsiness import detect_drowsiness
+from driver_monitoring.distraction import detect_distraction
+
+from vehicle_health.predict import predict_vehicle_health
+from vehicle_health.fault_detection import detect_fault
+from vehicle_health.rul_prediction import predict_rul
+
+from risk_engine.risk_assessment import calculate_risk
+
+from recommendation_engine.recommendation import (
+    generate_recommendation
+)
+
+from maintenance.maintenance_scheduler import (
+    generate_maintenance_schedule
+)
+
+# =========================
+# STREAMLIT CONFIG
+# =========================
+
+st.set_page_config(
+    page_title="Edge AI Automotive Safety & Health Copilot",
+    page_icon="🚗",
+    layout="wide"
+)
+
+# =========================
+# HEADER
+# =========================
+
+st.title(
+    "🚗 Edge AI Automotive Safety & Health Copilot"
+)
+
+st.markdown(
+    """
+    Real-Time Driver Monitoring,
+    Vehicle Health Prediction,
+    Fault Detection,
+    Predictive Maintenance,
+    and Risk Assessment
+    """
+)
+
+# =========================
+# SYSTEM OVERVIEW
+# =========================
+
+st.markdown("---")
+
+st.subheader(
+    "📊 System Overview"
+)
+
+c1, c2, c3, c4 = st.columns(4)
+
+with c1:
+    st.metric(
+        "AI Models",
+        "4"
+    )
+
+with c2:
+    st.metric(
+        "Computer Vision",
+        "2"
+    )
+
+with c3:
+    st.metric(
+        "ML Model",
+        "Random Forest"
+    )
+
+with c4:
+    st.metric(
+        "Deployment",
+        "Edge AI"
+    )
+
+# =========================
+# SIDEBAR INPUTS
+# =========================
+
+st.sidebar.header(
+    "Vehicle Sensor Inputs"
+)
+
+engine_temp = st.sidebar.slider(
+    "Engine Temperature (°C)",
+    50,
+    150,
+    90
+)
+
+battery_voltage = st.sidebar.slider(
+    "Battery Voltage (V)",
+    8.0,
+    15.0,
+    12.5
+)
+
+rpm = st.sidebar.slider(
+    "Engine RPM",
+    500,
+    8000,
+    2500
+)
+
+fuel_efficiency = st.sidebar.slider(
+    "Fuel Efficiency (km/l)",
+    5.0,
+    30.0,
+    15.0
+)
+
+# =========================
+# CAMERA INITIALIZATION
+# =========================
+
+if "camera" not in st.session_state:
+
+    st.session_state.camera = cv2.VideoCapture(0)
+
+cap = st.session_state.camera
+
+# =========================
+# MAIN PROCESS
+# =========================
+
+try:
+
+    success, frame = cap.read()
+
+    if not success:
+
+        st.error(
+            "Unable to access webcam"
+        )
+
+        st.stop()
+
+    # =========================
+    # LIVE CAMERA
+    # =========================
+
+    st.image(
+        frame,
+        channels="BGR",
+        use_container_width=True
+    )
+
+    # =========================
+    # DRIVER MONITORING
+    # =========================
+
+    drowsiness_result = detect_drowsiness(
+        frame
+    )
+
+    distraction_result = detect_distraction(
+        frame
+    )
+
+    # =========================
+    # VEHICLE HEALTH
+    # =========================
+
+    vehicle_result = predict_vehicle_health(
+        engine_temp,
+        battery_voltage,
+        rpm,
+        fuel_efficiency
+    )
+
+    # =========================
+    # FAULT DETECTION
+    # =========================
+
+    fault_result = detect_fault(
+        engine_temp,
+        battery_voltage,
+        rpm,
+        fuel_efficiency
+    )
+
+    # =========================
+    # RUL PREDICTION
+    # =========================
+
+    rul_result = predict_rul(
+        vehicle_result["health_score"],
+        engine_temp,
+        battery_voltage,
+        rpm
+    )
+
+    # =========================
+    # RISK ASSESSMENT
+    # =========================
+
+    risk_result = calculate_risk(
+
+        drowsiness_result["status"],
+
+        distraction_result["status"],
+
+        vehicle_result["status"],
+
+        fault_result["severity"],
+
+        vehicle_result["health_score"],
+
+        rul_result["battery_life_months"],
+
+        rul_result["service_due_km"]
+
+    )
+
+    # =========================
+    # MAINTENANCE SCHEDULER
+    # =========================
+
+    maintenance_result = (
+        generate_maintenance_schedule(
+
+            fault_result["fault_type"],
+
+            vehicle_result["status"],
+
+            rul_result["battery_life_months"],
+
+            rul_result["service_due_km"]
+
+        )
+    )
+
+    # =========================
+    # RECOMMENDATIONS
+    # =========================
+
+    recommendations = generate_recommendation(
+
+        drowsiness_result["status"],
+
+        distraction_result["status"],
+
+        vehicle_result["status"],
+
+        risk_result["risk_level"],
+
+        fault_result["fault_type"],
+
+        rul_result["battery_life_months"],
+
+        rul_result["service_due_km"]
+
+    )
+
+    # =========================
+    # DRIVER MONITORING UI
+    # =========================
+
+    st.subheader(
+        "👤 Driver Monitoring"
+    )
+
+    col1, col2, col3, col4 = st.columns(4)
+
+    with col1:
+
+        st.metric(
+            "Driver Status",
+            drowsiness_result["status"]
+        )
+
+    with col2:
+
+        st.metric(
+            "EAR",
+            drowsiness_result["ear"]
+        )
+
+    with col3:
+
+        st.metric(
+            "Closed Frames",
+            drowsiness_result["closed_frames"]
+        )
+
+    with col4:
+
+        st.metric(
+            "Phone Detected",
+            str(
+                distraction_result[
+                    "phone_detected"
+                ]
+            )
+        )
+
+    st.metric(
+        "Phone Confidence",
+        distraction_result[
+            "confidence"
+        ]
+    )
+
+    # =========================
+    # VEHICLE HEALTH UI
+    # =========================
+
+    st.subheader(
+        "🔧 Vehicle Health Prediction"
+    )
+
+    col5, col6, col7 = st.columns(3)
+
+    with col5:
+
+        st.metric(
+            "Vehicle Status",
+            vehicle_result["status"]
+        )
+
+    with col6:
+
+        st.metric(
+            "Prediction Confidence",
+            round(
+                vehicle_result["probability"],
+                2
+            )
+        )
+
+    with col7:
+
+        st.metric(
+            "Health Score",
+            f"{vehicle_result['health_score']}%"
+        )
+
+    st.progress(
+        vehicle_result["health_score"] / 100
+    )
+
+    if vehicle_result["health_score"] >= 80:
+
+        st.success(
+            "Vehicle Health Excellent"
+        )
+
+    elif vehicle_result["health_score"] >= 60:
+
+        st.warning(
+            "Vehicle Health Moderate"
+        )
+
+    else:
+
+        st.error(
+            "Vehicle Health Poor"
+        )
+
+    # =========================
+    # FAULT DETECTION UI
+    # =========================
+
+    st.subheader(
+        "🛠 Fault Detection"
+    )
+
+    col8, col9 = st.columns(2)
+
+    with col8:
+
+        st.metric(
+            "Fault Type",
+            fault_result["fault_type"]
+        )
+
+    with col9:
+
+        st.metric(
+            "Fault Severity",
+            fault_result["severity"]
+        )
+
+    if fault_result["severity"] == "High":
+
+        st.error(
+            "High Severity Fault Detected"
+        )
+
+    elif fault_result["severity"] == "Medium":
+
+        st.warning(
+            "Medium Severity Fault Detected"
+        )
+
+    else:
+
+        st.success(
+            "Vehicle Operating Normally"
+        )
+         # =========================
+    # RUL UI
+    # =========================
+
+    st.subheader(
+        "⏳ Remaining Useful Life Prediction"
+    )
+
+    col10, col11, col12 = st.columns(3)
+
+    with col10:
+
+        st.metric(
+            "Battery Life",
+            f"{rul_result['battery_life_months']} Months"
+        )
+
+    with col11:
+
+        st.metric(
+            "Service Due",
+            f"{rul_result['service_due_km']} km"
+        )
+
+    with col12:
+
+        st.metric(
+            "RUL Status",
+            rul_result["status"]
+        )
+
+    battery_percentage = min(
+        100,
+        int(
+            rul_result["battery_life_months"] * 100 / 12
+        )
+    )
+
+    st.progress(
+        battery_percentage / 100
+    )
+
+    # =========================
+    # RISK UI
+    # =========================
+
+    st.subheader(
+        "⚠️ Risk Assessment"
+    )
+
+    col13, col14 = st.columns(2)
+
+    with col13:
+
+        st.metric(
+            "Safety Score",
+            risk_result["safety_score"]
+        )
+
+    with col14:
+
+        st.metric(
+            "Risk Level",
+            risk_result["risk_level"]
+        )
+
+    # =========================
+    # MAINTENANCE UI
+    # =========================
+
+    st.subheader(
+        "🔧 Predictive Maintenance Scheduler"
+    )
+
+    for item in maintenance_result:
+
+        st.success(
+            item
+        )
+
+    # =========================
+    # RECOMMENDATIONS UI
+    # =========================
+
+    st.subheader(
+        "📋 AI Recommendations"
+    )
+
+    for recommendation in recommendations:
+
+        st.info(
+            recommendation
+        )
+
+    # =========================
+    # AI TECHNOLOGIES USED
+    # =========================
+
+    st.subheader(
+        "🤖 AI Technologies Used"
+    )
+
+    st.markdown(
+        """
+### Computer Vision
+- MediaPipe Face Mesh
+- Eye Aspect Ratio (EAR)
+- YOLOv8 Object Detection
+
+### Machine Learning
+- Random Forest Classifier
+
+### Predictive Maintenance
+- Fault Detection Engine
+- Remaining Useful Life (RUL) Prediction
+
+### Hybrid AI
+- Risk Assessment Engine
+- Recommendation Engine
+
+### Edge AI
+- Local Real-Time Processing
+- No Cloud Dependency
+"""
+    )
+
+    # =========================
+    # INNOVATION HIGHLIGHTS
+    # =========================
+
+    st.subheader(
+        "🏆 Innovation Highlights"
+    )
+
+    st.success(
+        "Real-Time Driver Monitoring using Computer Vision"
+    )
+
+    st.success(
+        "Vehicle Health Prediction using Machine Learning"
+    )
+
+    st.success(
+        "Vehicle Fault Detection using Edge AI"
+    )
+
+    st.success(
+        "Remaining Useful Life Prediction"
+    )
+
+    st.success(
+        "Predictive Maintenance Scheduling"
+    )
+
+    st.success(
+        "Hybrid AI Risk Assessment System"
+    )
+
+    # =========================
+    # ALERT BANNER
+    # =========================
+
+    if risk_result["risk_level"] == "Critical":
+
+        st.error(
+            "🚨 CRITICAL RISK DETECTED"
+        )
+
+    elif risk_result["risk_level"] == "High":
+
+        st.warning(
+            "⚠️ HIGH RISK DETECTED"
+        )
+
+    elif risk_result["risk_level"] == "Medium":
+
+        st.info(
+            "ℹ️ MEDIUM RISK DETECTED"
+        )
+
+    else:
+
+        st.success(
+            "✅ LOW RISK"
+        )
+
+    # =========================
+    # PROJECT SUMMARY
+    # =========================
+
+    st.markdown("---")
+
+    st.subheader(
+        "📈 Project Summary"
+    )
+
+    summary_col1, summary_col2, summary_col3 = st.columns(3)
+
+    with summary_col1:
+
+        st.metric(
+            "Vehicle Health",
+            f"{vehicle_result['health_score']}%"
+        )
+
+    with summary_col2:
+
+        st.metric(
+            "Safety Score",
+            risk_result["safety_score"]
+        )
+
+    with summary_col3:
+
+        st.metric(
+            "Fault Severity",
+            fault_result["severity"]
+        )
+
+    # =========================
+    # AUTO REFRESH
+    # =========================
+
+    time.sleep(
+        0.3
+    )
+
+    st.rerun()
+
+except Exception as e:
+
+    st.error(
+        f"Application Error: {e}"
+    )
+
+    st.exception(e)
+
+
+
+
+
+
+
+DISTRACTION.py
+
+import cv2
+from ultralytics import YOLO
+
+MODEL_PATH = "yolov8n.pt"
+
+PERSON_CLASS_ID = 0
+PHONE_CLASS_ID = 67
+
+CONFIDENCE_THRESHOLD = 0.40
+
+try:
+    model = YOLO(MODEL_PATH)
+    print("YOLO Model Loaded Successfully")
+except Exception as e:
+    print(f"Model Load Error: {e}")
+    model = None
+
+
+def detect_distraction(frame):
+
+    result = {
+        "status": "Focused",
+        "phone_detected": False,
+        "confidence": 0.0
+    }
+
+    try:
+        if model is None:
+            return result
+
+        # ❌ DO NOT flip here (handled in app.py or drowsiness module)
+        # frame = cv2.flip(frame, 1)
+
+        detections = model(
+            frame,
+            imgsz=416,
+            verbose=False
+        )
+
+        person_detected = False
+        phone_detected = False
+        max_phone_confidence = 0.0
+
+        for detection in detections:
+
+            for box in detection.boxes:
+
+                confidence = float(box.conf[0])
+                class_id = int(box.cls[0])
+
+                if confidence < CONFIDENCE_THRESHOLD:
+                    continue
+
+                if class_id == PERSON_CLASS_ID:
+                    person_detected = True
+
+                elif class_id == PHONE_CLASS_ID:
+                    phone_detected = True
+
+                    if confidence > max_phone_confidence:
+                        max_phone_confidence = confidence
+
+        # Decision logic
+        if person_detected and phone_detected:
+            status = "Distracted"
+        else:
+            status = "Focused"
+
+        return {
+            "status": status,
+            "phone_detected": phone_detected,
+            "confidence": round(max_phone_confidence, 3)
+        }
+
+    except Exception as e:
+        print(f"Distraction Detection Error: {e}")
+        return result
+
+
+if __name__ == "__main__":
+
+    cap = cv2.VideoCapture(0)
+
+    try:
+        while True:
+
+            success, frame = cap.read()
+
+            if not success:
+                break
+
+            output = detect_distraction(frame)
+
+            print(output)
+
+            cv2.imshow("Distraction Detection", frame)
+
+            if cv2.waitKey(1) & 0xFF == 27:
+                break
+
+    finally:
+        cap.release()
+        cv2.destroyAllWindows()
+
+
+
+
+
+
+PREDICT.PY
+
+import os
+import pickle
+import pandas as pd
+import numpy as np
+
+BASE_DIR = os.path.dirname(
+    os.path.dirname(
+        os.path.abspath(__file__)
+    )
+)
+
+MODEL_PATH = os.path.join(
+    BASE_DIR,
+    "models",
+    "vehicle_health_model.pkl"
+)
+
+ENCODER_PATH = os.path.join(
+    BASE_DIR,
+    "models",
+    "vehicle_health_label_encoder.pkl"
+)
+
+try:
+    with open(MODEL_PATH, "rb") as file:
+        model = pickle.load(file)
+
+    with open(ENCODER_PATH, "rb") as file:
+        label_encoder = pickle.load(file)
+
+except Exception as e:
+    print(f"Model loading failed: {e}")
+    model = None
+    label_encoder = None
+
+
+def predict_vehicle_health(
+    engine_temp,
+    battery_voltage,
+    rpm,
+    fuel_efficiency
+):
+    try:
+
+        if model is None or label_encoder is None:
+            return {
+                "status": "Model Not Loaded",
+                "probability": 0.0,
+                "health_score": 0
+            }
+
+        features = pd.DataFrame(
+            [[
+                engine_temp,
+                battery_voltage,
+                rpm,
+                fuel_efficiency
+            ]],
+            columns=[
+                "Engine_Temperature",
+                "Battery_Voltage",
+                "RPM",
+                "Fuel_Efficiency"
+            ]
+        )
+
+        prediction = model.predict(features)
+
+        status = label_encoder.inverse_transform(
+            prediction
+        )[0]
+
+        probabilities = model.predict_proba(features)[0]
+
+        confidence = float(
+            np.max(probabilities)
+        )
+
+        # =================================
+        # Vehicle Health Score Calculation
+        # =================================
+
+        status_lower = status.lower()
+
+        if status_lower == "healthy":
+
+            health_score = int(
+                90 + (confidence * 10)
+            )
+
+        elif status_lower == "warning":
+
+            health_score = int(
+                60 + (confidence * 29)
+            )
+
+        elif status_lower == "critical":
+
+            health_score = int(
+                confidence * 59
+            )
+
+        else:
+
+            health_score = 50
+
+        health_score = max(
+            0,
+            min(
+                100,
+                health_score
+            )
+        )
+
+        return {
+            "status": status,
+            "probability": round(
+                confidence,
+                4
+            ),
+            "health_score": health_score
+        }
+
+    except Exception as e:
+
+        print(
+            f"Prediction error: {e}"
+        )
+
+        return {
+            "status": "Error",
+            "probability": 0.0,
+            "health_score": 0
+        }
+if __name__ == "__main__":
+
+    result = predict_vehicle_health(
+        engine_temp=95,
+        battery_voltage=12.4,
+        rpm=3000,
+        fuel_efficiency=16
+    )
+
+    print("\nVehicle Health Prediction")
+    print(result)
+
+
+
+
+
+
+FAULT_DETECTION.py
+
+def detect_fault(
+    engine_temp,
+    battery_voltage,
+    rpm,
+    fuel_efficiency
+):
+
+    fault_type = "Healthy"
+
+    severity = "Low"
+
+    # -------------------------
+    # Engine Overheating
+    # -------------------------
+
+    if engine_temp >= 110:
+
+        fault_type = "Engine Overheating"
+
+        severity = "High"
+
+    # -------------------------
+    # Battery Degradation
+    # -------------------------
+
+    elif battery_voltage < 11.5:
+
+        fault_type = "Battery Degradation"
+
+        severity = "Medium"
+
+    # -------------------------
+    # Excessive RPM
+    # -------------------------
+
+    elif rpm > 6000:
+
+        fault_type = "Abnormal Engine RPM"
+
+        severity = "Medium"
+
+    # -------------------------
+    # Fuel Efficiency Drop
+    # -------------------------
+
+    elif fuel_efficiency < 10:
+
+        fault_type = "Fuel Efficiency Loss"
+
+        severity = "Medium"
+
+    return {
+
+        "fault_type": fault_type,
+
+        "severity": severity
+
+    }
+
+
+# -----------------------------------
+# Testing
+# -----------------------------------
+
+if __name__ == "__main__":
+
+    result = detect_fault(
+        engine_temp=120,
+        battery_voltage=12.5,
+        rpm=3000,
+        fuel_efficiency=15
+    )
+
+    print(result)
+
+
+
+
+
+
+RUL_PRETICT.PY
+
+"""
+rul_prediction.py
+
+Remaining Useful Life (RUL) Prediction
+for Edge AI Automotive Safety & Health Copilot
+"""
+
+
+def predict_rul(
+    health_score,
+    engine_temp,
+    battery_voltage,
+    rpm
+):
+
+    try:
+
+        # ==================================
+        # Battery Remaining Life
+        # ==================================
+
+        battery_life_months = int(
+            (health_score / 100) * 12
+        )
+
+        if battery_voltage < 11.5:
+
+            battery_life_months -= 3
+
+        battery_life_months = max(
+            1,
+            battery_life_months
+        )
+
+        # ==================================
+        # Service Due Prediction
+        # ==================================
+
+        service_due_km = int(
+            (health_score / 100) * 5000
+        )
+
+        if engine_temp > 110:
+
+            service_due_km -= 1500
+
+        if rpm > 6000:
+
+            service_due_km -= 1000
+
+        service_due_km = max(
+            100,
+            service_due_km
+        )
+
+        # ==================================
+        # RUL Status
+        # ==================================
+
+        if health_score >= 80:
+
+            status = "Good"
+
+        elif health_score >= 60:
+
+            status = "Moderate"
+
+        else:
+
+            status = "Poor"
+
+        return {
+
+            "battery_life_months":
+                battery_life_months,
+
+            "service_due_km":
+                service_due_km,
+
+            "status":
+                status
+
+        }
+
+    except Exception as e:
+
+        print(
+            f"RUL Prediction Error: {e}"
+        )
+
+        return {
+
+            "battery_life_months": 0,
+
+            "service_due_km": 0,
+
+            "status": "Unknown"
+
+        }
+
+
+# ==================================
+# Standalone Testing
+# ==================================
+
+if __name__ == "__main__":
+
+    result = predict_rul(
+
+        health_score=85,
+
+        engine_temp=95,
+
+        battery_voltage=12.4,
+
+        rpm=3000
+
+    )
+
+    print("\nRemaining Useful Life Prediction")
+    print(result)
+
+
+
+
+
+
+MAINTENANCE_SCHEDULAR.PY
+
+def generate_maintenance_schedule(
+    fault_type,
+    vehicle_status,
+    battery_life_months,
+    service_due_km
+):
+
+    recommendations = []
+
+    try:
+
+        # ==================================
+        # Fault Based Recommendations
+        # ==================================
+
+        if fault_type == "Engine Overheating":
+
+            recommendations.append(
+                "Cooling system inspection required."
+            )
+
+            recommendations.append(
+                "Check coolant level and radiator."
+            )
+
+        elif fault_type == "Battery Degradation":
+
+            recommendations.append(
+                "Battery health inspection recommended."
+            )
+
+            recommendations.append(
+                "Check charging system and terminals."
+            )
+
+        elif fault_type == "Abnormal Engine RPM":
+
+            recommendations.append(
+                "Engine tuning inspection recommended."
+            )
+
+            recommendations.append(
+                "Check throttle and fuel injection system."
+            )
+
+        elif fault_type == "Fuel Efficiency Loss":
+
+            recommendations.append(
+                "Inspect fuel system components."
+            )
+
+            recommendations.append(
+                "Check air filter and fuel injectors."
+            )
+
+        # ==================================
+        # Vehicle Health Based
+        # ==================================
+
+        if vehicle_status.lower() == "warning":
+
+            recommendations.append(
+                "Schedule maintenance within 15 days."
+            )
+
+        elif vehicle_status.lower() == "critical":
+
+            recommendations.append(
+                "Immediate vehicle service required."
+            )
+
+        # ==================================
+        # Battery Life Based
+        # ==================================
+
+        if battery_life_months <= 3:
+
+            recommendations.append(
+                "Battery replacement planning recommended."
+            )
+
+        elif battery_life_months <= 6:
+
+            recommendations.append(
+                "Battery inspection recommended."
+            )
+
+        # ==================================
+        # Service Due Prediction
+        # ==================================
+
+        if service_due_km <= 500:
+
+            recommendations.append(
+                "Vehicle service due immediately."
+            )
+
+        elif service_due_km <= 1500:
+
+            recommendations.append(
+                "Schedule vehicle service soon."
+            )
+
+        # ==================================
+        # Default
+        # ==================================
+
+        if len(recommendations) == 0:
+
+            recommendations.append(
+                "Vehicle operating normally."
+            )
+
+            recommendations.append(
+                "Continue periodic maintenance."
+            )
+
+        return recommendations
+
+    except Exception as e:
+
+        print(
+            f"Maintenance Scheduler Error: {e}"
+        )
+
+        return [
+            "Unable to generate maintenance schedule."
+        ]
+
+
+# ==================================
+# Testing
+# ==================================
+
+if __name__ == "__main__":
+
+    output = generate_maintenance_schedule(
+
+        fault_type="Battery Degradation",
+
+        vehicle_status="Warning",
+
+        battery_life_months=4,
+
+        service_due_km=1200
+
+    )
+
+    print("\nMaintenance Schedule")
+
+    for item in output:
+
+        print("-", item)
+
+
+
+
+RISK_ASSESSMENT.PY
+
+
+
+def calculate_risk(
+    drowsiness_status,
+    distraction_status,
+    vehicle_status,
+    fault_severity="Low",
+    health_score=100,
+    battery_life_months=12,
+    service_due_km=5000
+):
+
+    score = 100
+
+    # ==================================
+    # Driver Monitoring Risk
+    # ==================================
+
+    if drowsiness_status.lower() == "drowsy":
+
+        score -= 35
+
+    if distraction_status.lower() == "distracted":
+
+        score -= 25
+
+    # ==================================
+    # Vehicle Health Risk
+    # ==================================
+
+    vehicle_status = vehicle_status.lower()
+
+    if vehicle_status == "warning":
+
+        score -= 20
+
+    elif vehicle_status == "critical":
+
+        score -= 40
+
+    # ==================================
+    # Fault Severity Risk
+    # ==================================
+
+    fault_severity = fault_severity.lower()
+
+    if fault_severity == "medium":
+
+        score -= 15
+
+    elif fault_severity == "high":
+
+        score -= 30
+
+    # ==================================
+    # Health Score Risk
+    # ==================================
+
+    if health_score < 60:
+
+        score -= 20
+
+    elif health_score < 80:
+
+        score -= 10
+
+    # ==================================
+    # Battery Life Risk
+    # ==================================
+
+    if battery_life_months <= 3:
+
+        score -= 15
+
+    elif battery_life_months <= 6:
+
+        score -= 5
+
+    # ==================================
+    # Service Due Risk
+    # ==================================
+
+    if service_due_km <= 500:
+
+        score -= 15
+
+    elif service_due_km <= 1500:
+
+        score -= 5
+
+    # ==================================
+    # Final Score Clamp
+    # ==================================
+
+    score = max(
+        0,
+        min(
+            100,
+            score
+        )
+    )
+
+    # ==================================
+    # Risk Level
+    # ==================================
+
+    if score >= 80:
+
+        risk_level = "Low"
+
+    elif score >= 60:
+
+        risk_level = "Medium"
+
+    elif score >= 40:
+
+        risk_level = "High"
+
+    else:
+
+        risk_level = "Critical"
+
+    return {
+
+        "safety_score": score,
+
+        "risk_level": risk_level
+
+    }
+
+
+# ==================================
+# Testing
+# ==================================
+
+if __name__ == "__main__":
+
+    result = calculate_risk(
+
+        drowsiness_status="Drowsy",
+
+        distraction_status="Distracted",
+
+        vehicle_status="Warning",
+
+        fault_severity="High",
+
+        health_score=55,
+
+        battery_life_months=2,
+
+        service_due_km=300
+
+    )
+
+    print("\nRisk Assessment Result")
+    print(result)
+
+
+
+
+
+
+TRAIN_MODEL.PY
+
+import os
+import pickle
+import pandas as pd
+
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import LabelEncoder
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import (
+    accuracy_score,
+    classification_report,
+    confusion_matrix
+)
+
+BASE_DIR = os.path.dirname(
+    os.path.dirname(
+        os.path.abspath(__file__)
+    )
+)
+
+DATASET_PATH = os.path.join(
+    BASE_DIR,
+    "dataset",
+    "vehicle_health_dataset.csv"
+)
+
+MODELS_DIR = os.path.join(
+    BASE_DIR,
+    "models"
+)
+
+df = pd.read_csv(DATASET_PATH)
+
+print("\nDataset Loaded Successfully")
+print(df.head())
+
+df.fillna(
+    df.mean(numeric_only=True),
+    inplace=True
+)
+
+X = df[
+    [
+        "Engine_Temperature",
+        "Battery_Voltage",
+        "RPM",
+        "Fuel_Efficiency"
+    ]
+]
+
+y = df["Status"]
+
+label_encoder = LabelEncoder()
+
+y_encoded = label_encoder.fit_transform(y)
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X,
+    y_encoded,
+    test_size=0.4,
+    random_state=42,
+    stratify=y_encoded
+)
+
+model = RandomForestClassifier(
+    n_estimators=100,
+    random_state=42
+)
+
+model.fit(
+    X_train,
+    y_train
+)
+
+y_pred = model.predict(X_test)
+
+accuracy = accuracy_score(
+    y_test,
+    y_pred
+)
+
+print("\nAccuracy")
+print(f"{accuracy:.4f}")
+
+print("\nClassification Report")
+print(
+    classification_report(
+        y_test,
+        y_pred,
+        target_names=label_encoder.classes_
+    )
+)
+
+print("\nConfusion Matrix")
+print(
+    confusion_matrix(
+        y_test,
+        y_pred
+    )
+)
+
+os.makedirs(
+    MODELS_DIR,
+    exist_ok=True
+)
+
+MODEL_PATH = os.path.join(
+    MODELS_DIR,
+    "vehicle_health_model.pkl"
+)
+
+ENCODER_PATH = os.path.join(
+    MODELS_DIR,
+    "vehicle_health_label_encoder.pkl"
+)
+
+with open(
+    MODEL_PATH,
+    "wb"
+) as file:
+    pickle.dump(
+        model,
+        file
+    )
+
+with open(
+    ENCODER_PATH,
+    "wb"
+) as file:
+    pickle.dump(
+        label_encoder,
+        file
+    )
+
+print("\nModel Saved Successfully")
+print(MODEL_PATH)
+
+print("\nLabel Encoder Saved Successfully")
+print(ENCODER_PATH)
+
+
+
+
+
+RECOMMENDATION.PY
+
+"""
+recommendations.py
+
+Rule-Based Recommendation Engine
+for Edge AI Automotive Safety & Health Copilot
+"""
+
+
+def generate_recommendation(
+    drowsiness_status,
+    distraction_status,
+    vehicle_status,
+    risk_level,
+    fault_type="Healthy",
+    battery_life_months=12,
+    service_due_km=5000
+):
+
+    recommendations = []
+
+    # =====================================
+    # Driver Drowsiness
+    # =====================================
+
+    if drowsiness_status.lower() == "drowsy":
+
+        recommendations.append(
+            "Driver appears drowsy. Take a break and rest before continuing."
+        )
+
+        recommendations.append(
+            "Consider stopping at a safe location and drinking water."
+        )
+
+    # =====================================
+    # Driver Distraction
+    # =====================================
+
+    if distraction_status.lower() == "distracted":
+
+        recommendations.append(
+            "Avoid mobile phone usage while driving."
+        )
+
+        recommendations.append(
+            "Keep your eyes on the road and both hands on the steering wheel."
+        )
+
+    # =====================================
+    # Vehicle Health
+    # =====================================
+
+    vehicle_status = vehicle_status.lower()
+
+    if vehicle_status == "warning":
+
+        recommendations.append(
+            "Vehicle health warning detected. Schedule a maintenance check soon."
+        )
+
+        recommendations.append(
+            "Monitor engine temperature, battery voltage, RPM and fuel efficiency."
+        )
+
+    elif vehicle_status == "critical":
+
+        recommendations.append(
+            "Critical vehicle condition detected. Service the vehicle immediately."
+        )
+
+        recommendations.append(
+            "Avoid long-distance travel until the issue is resolved."
+        )
+
+    # =====================================
+    # Fault-Based Recommendations
+    # =====================================
+
+    if fault_type == "Engine Overheating":
+
+        recommendations.append(
+            "Inspect radiator, coolant level and cooling fan."
+        )
+
+        recommendations.append(
+            "Reduce engine load until maintenance is completed."
+        )
+
+    elif fault_type == "Battery Degradation":
+
+        recommendations.append(
+            "Check battery health and charging system."
+        )
+
+        recommendations.append(
+            "Inspect battery terminals for corrosion."
+        )
+
+    elif fault_type == "Abnormal Engine RPM":
+
+        recommendations.append(
+            "Inspect throttle body and fuel injection system."
+        )
+
+        recommendations.append(
+            "Perform engine diagnostics."
+        )
+
+    elif fault_type == "Fuel Efficiency Loss":
+
+        recommendations.append(
+            "Inspect air filter and fuel injectors."
+        )
+
+        recommendations.append(
+            "Check fuel delivery system."
+        )
+
+    # =====================================
+    # RUL Recommendations
+    # =====================================
+
+    if battery_life_months <= 3:
+
+        recommendations.append(
+            "Battery replacement planning is strongly recommended."
+        )
+
+    elif battery_life_months <= 6:
+
+        recommendations.append(
+            "Battery health inspection recommended."
+        )
+
+    if service_due_km <= 500:
+
+        recommendations.append(
+            "Vehicle service is due immediately."
+        )
+
+    elif service_due_km <= 1500:
+
+        recommendations.append(
+            "Schedule vehicle service soon."
+        )
+
+    # =====================================
+    # Risk Recommendations
+    # =====================================
+
+    risk_level = risk_level.lower()
+
+    if risk_level == "low":
+
+        recommendations.append(
+            "Vehicle and driver conditions are normal. Continue safe driving."
+        )
+
+    elif risk_level == "medium":
+
+        recommendations.append(
+            "Exercise caution and monitor driver alertness regularly."
+        )
+
+    elif risk_level == "high":
+
+        recommendations.append(
+            "High risk detected. Reduce speed and drive carefully."
+        )
+
+        recommendations.append(
+            "Consider taking a short break before continuing the journey."
+        )
+
+    elif risk_level == "critical":
+
+        recommendations.append(
+            "Critical risk detected. Stop the vehicle safely if possible."
+        )
+
+        recommendations.append(
+            "Seek immediate assistance or vehicle inspection."
+        )
+
+    # =====================================
+    # Default
+    # =====================================
+
+    if len(recommendations) == 0:
+
+        recommendations.append(
+            "No issues detected. Continue safe driving."
+        )
+
+    return recommendations
+
+
+# -------------------------------------------------
+# Test Cases
+# -------------------------------------------------
+if __name__ == "__main__":
+
+    test_cases = [
+        ("Awake", "Focused", "Healthy", "Low"),
+        ("Drowsy", "Focused", "Healthy", "Medium"),
+        ("Awake", "Distracted", "Warning", "High"),
+        ("Drowsy", "Distracted", "Warning", "Critical"),
+        ("Drowsy", "Distracted", "Critical", "Critical")
+    ]
+
+    for i, case in enumerate(test_cases, start=1):
+
+        result = generate_recommendations(
+            case[0],
+            case[1],
+            case[2],
+            case[3]
+        )
+
+        print("\n" + "=" * 50)
+        print(f"TEST CASE {i}")
+        print("=" * 50)
+        print(f"Drowsiness Status : {case[0]}")
+        print(f"Distraction Status: {case[1]}")
+        print(f"Vehicle Status    : {case[2]}")
+        print(f"Risk Level        : {case[3]}")
+
+        print("\nRecommendations:")
+        for rec in result:
+            print(f"- {rec}")
+
